@@ -2,7 +2,12 @@ import type { Prisma } from "@prisma/client";
 import { AuditAction } from "@prisma/client";
 import { Hono } from "hono";
 import { prisma } from "../db.js";
-import { scanActionItem, withFlags } from "../lib/dataQuality.js";
+import {
+  buildDuplicateReferenceSet,
+  flagsForActionItemRow,
+  withFlags,
+  type FlagScanContext,
+} from "../lib/dataQuality.js";
 import { internalError, notFound, zodBadRequest } from "../lib/http.js";
 import { idParam } from "../lib/query.js";
 import {
@@ -28,6 +33,13 @@ const actionItemInclude = {
     },
   },
 } as const;
+
+async function loadFlagContext(): Promise<FlagScanContext> {
+  const refs = await prisma.complianceDirective.findMany({
+    select: { referenceCode: true },
+  });
+  return { duplicateReferenceCodes: buildDuplicateReferenceSet(refs) };
+}
 
 actionItemRoutes.get("/", async (c) => {
   const parsed = listActionItemsQuery.safeParse(c.req.query());
@@ -58,7 +70,9 @@ actionItemRoutes.get("/", async (c) => {
     if (priority) where.priority = priority;
     if (resolvedDirectiveId) where.directiveId = resolvedDirectiveId;
 
-    // flagged requires computed flags — scan then paginate in memory (dataset is small).
+    const ctx = await loadFlagContext();
+
+    // flagged requires computed flags (action + parent directive) — scan then paginate.
     if (flagged === true) {
       const all = await prisma.actionItem.findMany({
         where,
@@ -66,7 +80,7 @@ actionItemRoutes.get("/", async (c) => {
         orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
       });
       const withComputed = all.map((row) =>
-        withFlags(row, scanActionItem(row, row.directive)),
+        withFlags(row, flagsForActionItemRow(row, row.directive, ctx)),
       );
       const onlyFlagged = withComputed.filter((row) => row.flags.length > 0);
       const total = onlyFlagged.length;
@@ -97,7 +111,7 @@ actionItemRoutes.get("/", async (c) => {
     ]);
 
     const data = rows.map((row) =>
-      withFlags(row, scanActionItem(row, row.directive)),
+      withFlags(row, flagsForActionItemRow(row, row.directive, ctx)),
     );
 
     return c.json({
@@ -191,8 +205,13 @@ actionItemRoutes.patch("/:id/status", async (c) => {
       return { updated: updatedRow, audit: auditRow };
     });
 
+    const ctx = await loadFlagContext();
+
     return c.json({
-      data: withFlags(updated, scanActionItem(updated, updated.directive)),
+      data: withFlags(
+        updated,
+        flagsForActionItemRow(updated, updated.directive, ctx),
+      ),
       audit: {
         id: audit.id,
         old_status: audit.fromValue,

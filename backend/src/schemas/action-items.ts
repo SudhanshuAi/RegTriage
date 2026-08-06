@@ -29,15 +29,15 @@ const statusFilter = z
   });
 
 /**
- * Note: flagged filters on persisted DataQualityIssue rows.
- * Flag computation lands in Milestone 4 — until then flagged=true may return [].
+ * Note: `flagged=true` filters rows whose computed flags (action + parent
+ * directive) are non-empty. Flags are calculated on read in dataQuality.ts.
  */
 export const listActionItemsQuery = paginationQuery
   .extend({
     status: statusFilter,
     priority: priorityEnum.optional(),
     directiveId: z.string().min(1).optional(),
-    /** Alias for directiveId (milestone wording: filter by directive). */
+    /** Alias for directiveId (filter by directive). */
     directive: z.string().min(1).optional(),
     flagged: booleanQuery,
   })

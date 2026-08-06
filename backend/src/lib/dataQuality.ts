@@ -253,3 +253,31 @@ export function withFlags<T extends object>(
 ): T & { flags: QualityFlagCode[] } {
   return { ...entity, flags };
 }
+
+/**
+ * Flags shown on triage rows: action-level issues plus parent directive issues
+ * (so EDGE-1–4 surface on the action table, not only in the detail panel).
+ */
+export function flagsForActionItemRow(
+  action: ActionItemLike,
+  parent: ParentDirectiveLike | null | undefined,
+  ctx: FlagScanContext,
+): QualityFlagCode[] {
+  const actionFlags = scanActionItem(action, parent);
+  if (!parent) return actionFlags;
+
+  const directiveFlags = scanDirective(
+    {
+      id: parent.id,
+      referenceCode: parent.referenceCode,
+      title: parent.title,
+      summary: null,
+      status: parent.status,
+      effectiveDate: parent.effectiveDate,
+      severity: parent.severity,
+    },
+    ctx,
+  );
+
+  return uniqueFlags([...actionFlags, ...directiveFlags]);
+}

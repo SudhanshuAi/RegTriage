@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { prisma } from "../db.js";
 import {
   buildDuplicateReferenceSet,
-  scanActionItem,
+  flagsForActionItemRow,
   scanDirective,
   withFlags,
   type FlagScanContext,
@@ -178,7 +178,7 @@ directiveRoutes.get("/:id", async (c) => {
     const ctx = await loadFlagContext();
     const flags = scanDirective(directive, ctx);
     const actionItems = directive.actionItems.map((item) =>
-      withFlags(item, scanActionItem(item, directive)),
+      withFlags(item, flagsForActionItemRow(item, directive, ctx)),
     );
 
     return c.json({

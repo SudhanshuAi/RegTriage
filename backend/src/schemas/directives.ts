@@ -2,8 +2,8 @@ import { z } from "zod";
 import { booleanQuery, paginationQuery, parseIsoDate } from "../lib/query.js";
 
 /**
- * Note: hasFlag filters on persisted DataQualityIssue rows.
- * Flag computation lands in Milestone 4 — until then flagged=true may return [].
+ * Note: `hasFlag=true` filters directives whose computed flags are non-empty.
+ * Flags are calculated on read in dataQuality.ts.
  */
 export const listDirectivesQuery = paginationQuery
   .extend({
