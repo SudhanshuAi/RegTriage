@@ -1,0 +1,156 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Region {
+  US
+  EU
+  UK
+  JP
+  CA
+  OTHER
+}
+
+enum DirectiveType {
+  GUIDANCE
+  WARNING_LETTER
+  RECALL
+  LABELING_UPDATE
+  GMP_ALERT
+  OTHER
+}
+
+enum DirectiveStatus {
+  ACTIVE
+  SUPERSEDED
+  WITHDRAWN
+  DRAFT
+}
+
+enum Severity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum ActionItemStatus {
+  PENDING
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+  BLOCKED
+}
+
+enum AuditAction {
+  STATUS_CHANGE
+  CREATE
+  UPDATE
+  FLAG_DETECTED
+}
+
+enum DataQualityFlag {
+  MISSING_EFFECTIVE_DATE
+  MISSING_DEADLINE
+  CONFLICTING_STATUS
+  MALFORMED_REFERENCE
+  ORPHAN_ACTION
+  DUPLICATE_REFERENCE
+  INVALID_SEVERITY_PAIRING
+  EMPTY_TITLE
+}
+
+model RegulatoryAuthority {
+  id         String                @id @default(cuid())
+  code       String                @unique
+  name       String
+  region     Region
+  website    String?
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+  directives ComplianceDirective[]
+}
+
+model ComplianceDirective {
+  id            String             @id @default(cuid())
+  authorityId   String
+  authority     RegulatoryAuthority @relation(fields: [authorityId], references: [id], onDelete: Restrict)
+  referenceCode String
+  title         String
+  summary       String?
+  directiveType DirectiveType
+  // String (not DirectiveStatus enum) so seed/API can retain legacy garbage values.
+  // Valid app values align with DirectiveStatus; invalid strings are data-quality flags.
+  status        String
+  severity      Severity
+  effectiveDate DateTime?
+  publishedAt   DateTime?
+  sourceUrl     String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  actionItems   ActionItem[]
+  auditLogs     AuditLog[]
+
+  @@index([authorityId, status])
+  @@index([severity])
+  @@index([effectiveDate])
+}
+
+model ActionItem {
+  id          String           @id @default(cuid())
+  directiveId String
+  directive   ComplianceDirective @relation(fields: [directiveId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  status      ActionItemStatus
+  assignee    String?
+  dueDate     DateTime?
+  priority    Severity
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  auditLogs   AuditLog[]
+
+  @@index([status])
+  @@index([dueDate])
+  @@index([priority])
+}
+
+model AuditLog {
+  id           String              @id @default(cuid())
+  action       AuditAction
+  entityType   String
+  entityId     String
+  actionItemId String?
+  actionItem   ActionItem?         @relation(fields: [actionItemId], references: [id], onDelete: SetNull)
+  directiveId  String?
+  directive    ComplianceDirective? @relation(fields: [directiveId], references: [id], onDelete: SetNull)
+  fromValue    String?
+  toValue      String?
+  actor        String              @default("officer")
+  note         String?
+  createdAt    DateTime            @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model DataQualityIssue {
+  id           String          @id @default(cuid())
+  flag         DataQualityFlag
+  message      String
+  entityType   String
+  entityId     String
+  directiveId  String?
+  actionItemId String?
+  createdAt    DateTime        @default(now())
+
+  @@unique([flag, entityType, entityId])
+  @@index([directiveId])
+  @@index([actionItemId])
+  @@index([flag])
+}
