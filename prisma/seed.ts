@@ -518,13 +518,20 @@ async function main() {
     return pick(options);
   }
 
-  // Fill to ~80 action items across all directives.
-  // Keep plan edge cases crisp: avoid accidental WITHDRAWN/DRAFT/deadline/severity noise.
+  // Fill to ~80 action items across clean directives only.
+  // Never attach filler rows to intentional EDGE parents (keeps flags crisp in the UI).
+  const reservedDirectiveIds = new Set(specialDirectives.map((d) => d.id));
+  const fillerDirectives =
+    cleanDirectives.length > 0
+      ? cleanDirectives
+      : allDirectives.filter((d) => !reservedDirectiveIds.has(d.id));
+
   const TARGET_ACTIONS = 80;
   let guard = 0;
   while (pendingCreates.length < TARGET_ACTIONS && guard < 500) {
     guard += 1;
-    const directive = pick(allDirectives);
+    if (fillerDirectives.length === 0) break;
+    const directive = pick(fillerDirectives);
     let status = pick(actionStatuses);
     if (
       directive.status === DirectiveStatus.WITHDRAWN &&

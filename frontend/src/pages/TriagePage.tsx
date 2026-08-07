@@ -6,6 +6,15 @@ import { DetailPanel } from "../components/DetailPanel";
 import { TriageFilters } from "../components/TriageFilters";
 import { useTriageFilters } from "../hooks/useTriageFilters";
 
+function sortFlaggedFirst(rows: ActionItem[]): ActionItem[] {
+  return [...rows].sort((a, b) => {
+    const af = a.flags.length > 0 ? 1 : 0;
+    const bf = b.flags.length > 0 ? 1 : 0;
+    if (af !== bf) return bf - af;
+    return b.updatedAt.localeCompare(a.updatedAt);
+  });
+}
+
 export function TriagePage() {
   const { filters, setFilter, reset, activeCount } = useTriageFilters();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -29,42 +38,50 @@ export function TriagePage() {
       }),
   });
 
-  const selectedItem: ActionItem | null = useMemo(() => {
-    if (!selectedId || !query.data) return null;
-    return query.data.data.find((row) => row.id === selectedId) ?? null;
-  }, [query.data, selectedId]);
+  const tableRows = useMemo(() => {
+    const raw = query.data?.data ?? [];
+    // Defense in depth: never show clean rows when Flagged only is on
+    // (even if a stale API response slips through).
+    const scoped = filters.flaggedOnly
+      ? raw.filter((row) => row.flags.length > 0)
+      : raw;
+    return sortFlaggedFirst(scoped);
+  }, [query.data?.data, filters.flaggedOnly]);
 
-  const flaggedCount =
-    query.data?.data.filter((row) => row.flags.length > 0).length ?? 0;
+  const selectedItem: ActionItem | null = useMemo(() => {
+    if (!selectedId) return null;
+    return tableRows.find((row) => row.id === selectedId) ?? null;
+  }, [tableRows, selectedId]);
+
+  const flaggedInView = tableRows.filter((row) => row.flags.length > 0).length;
+  const apiTotal = query.data?.pagination.total ?? 0;
 
   return (
-    <div className="flex min-h-full flex-col">
-      <header className="flex items-center justify-between gap-3 border-b border-line bg-panel px-3 py-2">
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-panel px-3 py-2">
         <div className="flex items-baseline gap-2">
           <h1 className="text-[15px] font-semibold tracking-tight text-accent">
             RegTriage
           </h1>
-          <span className="text-[11px] text-muted">
-            Action item triage
-          </span>
+          <span className="text-[11px] text-muted">Action item triage</span>
         </div>
         <div className="flex items-center gap-3 text-[11px] text-muted">
           {query.isSuccess ? (
             <>
               <span>
-                {query.data.pagination.total} matched
-                {query.data.data.length < query.data.pagination.total
-                  ? ` · loaded ${query.data.data.length}`
+                Showing {tableRows.length}
+                {!filters.flaggedOnly && apiTotal !== tableRows.length
+                  ? ` of ${apiTotal}`
                   : null}
               </span>
               <span
                 className={
-                  flaggedCount > 0
+                  flaggedInView > 0
                     ? "rounded border border-warn-border bg-warn-bg px-1.5 py-0.5 font-medium text-flag"
                     : undefined
                 }
               >
-                {flaggedCount} flagged in view
+                {flaggedInView} flagged
               </span>
             </>
           ) : null}
@@ -72,13 +89,15 @@ export function TriagePage() {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <main className="min-w-0 flex-1 space-y-2 overflow-auto p-3">
-          <TriageFilters
-            filters={filters}
-            onChange={setFilter}
-            onReset={reset}
-            activeCount={activeCount}
-          />
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-3">
+          <div className="shrink-0">
+            <TriageFilters
+              filters={filters}
+              onChange={setFilter}
+              onReset={reset}
+              activeCount={activeCount}
+            />
+          </div>
 
           {query.isLoading ? (
             <div className="rounded border border-line bg-panel px-3 py-6 text-muted">
@@ -98,18 +117,20 @@ export function TriagePage() {
           ) : null}
 
           {query.isSuccess ? (
-            <ActionItemsTable
-              data={query.data.data}
-              filters={filters}
-              onFilterChange={setFilter}
-              selectedId={selectedId}
-              onSelect={(item) => setSelectedId(item.id)}
-            />
+            <div className="min-h-0 flex-1">
+              <ActionItemsTable
+                data={tableRows}
+                filters={filters}
+                onFilterChange={setFilter}
+                selectedId={selectedId}
+                onSelect={(item) => setSelectedId(item.id)}
+              />
+            </div>
           ) : null}
         </main>
 
         {selectedItem ? (
-          <div className="hidden w-full max-w-md shrink-0 md:block">
+          <div className="hidden h-full w-full max-w-md shrink-0 md:block">
             <DetailPanel
               item={selectedItem}
               onClose={() => setSelectedId(null)}
@@ -118,7 +139,6 @@ export function TriagePage() {
         ) : null}
       </div>
 
-      {/* Mobile/fallback drawer when panel would be cramped */}
       {selectedItem ? (
         <div className="fixed inset-0 z-40 flex md:hidden">
           <button

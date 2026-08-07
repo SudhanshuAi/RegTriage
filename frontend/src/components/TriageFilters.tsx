@@ -28,6 +28,7 @@ function Chip({
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={`rounded border px-1.5 py-0.5 text-[10px] font-medium tracking-wide ${
         active
